@@ -15,14 +15,21 @@
 # (service/build_image.sh does both.)
 #
 # Notes for Vercel Sandbox:
-# - Sandbox ignores ENTRYPOINT and CMD; the caller starts jobs with runCommand(), using absolute paths
-#   (/opt/venv/bin/python /app/...).
-# - The docs don't say whether image ENV applies to runCommand. Callers should pass the env vars below
-#   explicitly too, until this is confirmed.
+# - Sandbox never runs ENTRYPOINT or CMD for a custom image (https://vercel.com/docs/sandbox/concepts/images):
+#   nothing starts until the caller runs it with runCommand(). Confirmed 8 December 2026: a sandbox created from
+#   arelle-sandbox:qa with COVAL_API_TOKEN set ran only Vercel's sandbox-init, and /health stayed 502 for 90 s.
+#   Use absolute paths (/opt/venv/bin/python /app/...).
+# - Environment variables given to Sandbox.create({ env }) are inherited by every runCommand(), so pass
+#   COVAL_API_TOKEN and PORT there once. Whether this image's own ENV lines reach runCommand() is not documented;
+#   start_server.sh sets the variables it needs itself, so the API does not depend on them.
 # - Jobs run Arelle with: --internetConnectivity offline --cacheDirectory /opt/arelle/cache --httpsRedirectCache
 # - REST API: /app/service/start_server.sh starts the CoVal API (service/plugin/coval_api.py) on PORT (default
-#   8080). Start it with runCommand(detached) and COVAL_API_TOKEN set; it sets the other env vars itself. CMD below
-#   runs the same script for hosts that honour it (docker run -e COVAL_API_TOKEN=... -p 8080:8080).
+#   8080). Start it after creating the sandbox, then wait for GET /health to return 200 (3.5 s in the 8 December
+#   2026 test):
+#     sandbox = await Sandbox.create({ image: "arelle-sandbox:<version>", ports: [8080],
+#                                      env: { COVAL_API_TOKEN: token, PORT: "8080" } })
+#     await sandbox.runCommand({ cmd: "/app/service/start_server.sh", detached: true })
+#   CMD below runs the same script for hosts that honour it (docker run -e COVAL_API_TOKEN=... -p 8080:8080).
 # - Layers are ordered from least to most often changed: dependencies, taxonomy cache, code.
 
 ARG PYTHON_VERSION=3.14.7
