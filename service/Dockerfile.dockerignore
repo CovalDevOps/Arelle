@@ -12,5 +12,9 @@ arelle/plugin/EDGAR
 arelle/plugin/xule
 service/Dockerfile*
 service/build_image.sh
+service/set_github_vars.sh
 # Build-time only (warm-up TLS); not needed in the offline image.
 service/certs
+# CI-only: publish the supported taxonomy manifest.
+service/taxonomy_manifest.py
+service/upload_config_manifest.py
