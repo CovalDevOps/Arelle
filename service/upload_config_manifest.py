@@ -22,6 +22,10 @@ Environment:
     VERCEL_API_URL               API base URL, default https://api.vercel.com (for testing).
 
     python service/upload_config_manifest.py --manifest coval-taxonomies.json --key-suffix qa [--dry-run]
+    python service/upload_config_manifest.py --check
+
+--check proves the token can write to the store before the image is built: it upserts one key, PREFLIGHT_KEY
+(outside TAXONOMY_KEY_PREFIX, so callers never read it), holding the time of the check and the CI run.
 """
 from __future__ import annotations
 
@@ -35,6 +39,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,256}$")
@@ -107,9 +112,24 @@ def patch(api_url: str, store: str, team_id: str, token: str, items: list[dict])
         raise UploadError(f"Vercel API returned {status}: {body[:2000]}")
 
 
+PREFLIGHT_KEY = "ci-preflight"
+
+
+def check(api_url: str, store: str, team_id: str, token: str, prefix: str) -> str:
+    if PREFLIGHT_KEY.startswith(prefix):
+        raise UploadError(f"TAXONOMY_KEY_PREFIX {prefix!r} would cover the check key {PREFLIGHT_KEY!r}.")
+    value = {"checkedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+             "run": f"{os.environ.get('GITHUB_SERVER_URL', '')}/{os.environ.get('GITHUB_REPOSITORY', '')}"
+                    f"/actions/runs/{os.environ.get('GITHUB_RUN_ID', 'local')}"}
+    patch(api_url, store, team_id, token, [{"operation": "upsert", "key": PREFLIGHT_KEY, "value": value}])
+    return f"config store: write access to {store} confirmed (upserted {PREFLIGHT_KEY})"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--manifest", type=Path, required=True, help="coval-taxonomies.json to upload.")
+    parser.add_argument("--check", action="store_true",
+                        help="Only prove write access to the store (upserts the check key), then exit.")
+    parser.add_argument("--manifest", type=Path, help="coval-taxonomies.json to upload.")
     parser.add_argument("--key-suffix", action="append", default=[],
                         help="Extra key to write besides the version, e.g. qa. Repeatable.")
     parser.add_argument("--no-version-key", action="store_true",
@@ -123,6 +143,16 @@ def main() -> int:
     try:
         if not prefix:
             raise UploadError("TAXONOMY_KEY_PREFIX is not set.")
+        if args.check:
+            if not config_store:
+                raise UploadError("VERCEL_CONFIG_STORE is not set.")
+            if not token:
+                raise UploadError("VERCEL_TOKEN is not set.")
+            print(check(os.environ.get("VERCEL_API_URL") or "https://api.vercel.com", store_id(config_store),
+                        os.environ.get("VERCEL_TEAM_ID", "").strip(), token, prefix))
+            return 0
+        if not args.manifest:
+            raise UploadError("--manifest is required (unless --check).")
         items, size = build_items(args.manifest, prefix, args.key_suffix, not args.no_version_key)
         keys = ", ".join(item["key"] for item in items)
         if args.dry_run:

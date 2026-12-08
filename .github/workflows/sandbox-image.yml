@@ -20,6 +20,11 @@
 ##
 ## Pull requests that touch service/ build and verify only; nothing is pushed or uploaded.
 ##
+## Access is checked first, so a bad credential fails the run in seconds rather than after the warm-up and build
+## (service/preflight.py, upload_config_manifest.py --check): push rights on the image repository, write access to
+## the config store (upserts the key ci-preflight, outside TAXONOMY_KEY_PREFIX), and, on a cache miss, that every
+## taxonomy publisher answers. Pull requests skip the registry and store checks.
+##
 ## Repository variables:
 ##   VERCEL_TEAM_ID              team ID (team_...), used to log in to VCR via OIDC and to address the config store
 ##   VERCEL_TEAM_SLUG            team slug as in the dashboard URL
@@ -56,8 +61,36 @@ env:
   PYTHON_VERSION: '3.14.7'
 
 jobs:
+  ## Proves VERCEL_TOKEN can write to the config store before the build starts (an hour on a cache miss), in its
+  ## own job so the store token never shares a job with VCR push rights. Registry access is checked at the start
+  ## of the build job, which holds those rights.
+  preflight-config-store:
+    name: Check config store access
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout upload script
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+          sparse-checkout: service/upload_config_manifest.py
+          sparse-checkout-cone-mode: false
+
+      - name: Check config store write access
+        if: github.event_name != 'pull_request'
+        env:
+          VERCEL_CONFIG_STORE: ${{ vars.VERCEL_CONFIG_STORE }}
+          TAXONOMY_KEY_PREFIX: ${{ vars.TAXONOMY_KEY_PREFIX }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: python3 service/upload_config_manifest.py --check
+
   build:
     name: Build, verify and push
+    needs: preflight-config-store
     runs-on: ubuntu-24.04
     # A full taxonomy warm-up (cache miss) downloads in parallel, then loads every regime offline: 54 minutes on a
     # 20-core workstation (40 download, 14 offline check; 7 December 2026), so expect more here. The limit is kept
@@ -93,6 +126,27 @@ jobs:
             echo "push=${{ github.event_name != 'pull_request' }}"
           } >> "$GITHUB_OUTPUT"
 
+      ## ---------- access checks (fail in seconds, not after the warm-up and build) ----------
+      ## The config store token is checked in the preflight-config-store job; publishers just before a warm-up.
+
+      - name: Log in to Vercel Container Registry
+        if: steps.meta.outputs.push == 'true'
+        uses: vercel/vcr-action/login@v1
+        with:
+          team: ${{ vars.VERCEL_TEAM_ID }}
+
+      - name: Check registry push access
+        if: steps.meta.outputs.push == 'true'
+        run: python3 service/preflight.py registry "${{ steps.meta.outputs.image }}"
+
+      - name: Refuse to overwrite an existing version
+        if: steps.meta.outputs.push == 'true'
+        run: |
+          if docker manifest inspect "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}" > /dev/null 2>&1; then
+            echo "Tag ${{ steps.meta.outputs.version }} already exists. Bump service/VERSION." >&2
+            exit 1
+          fi
+
       ## ---------- taxonomy cache ----------
 
       - name: Restore taxonomy cache
@@ -108,11 +162,19 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Warm taxonomy cache and check it against the pin list
+      - name: Install warm-up dependencies
         if: steps.taxonomy-cache.outputs.cache-hit != 'true'
         run: |
           python -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet -c requirements.txt -r service/requirements.txt
+
+      - name: Check publisher access
+        if: steps.taxonomy-cache.outputs.cache-hit != 'true'
+        run: '"$RUNNER_TEMP/venv/bin/python" service/preflight.py publishers'
+
+      - name: Warm taxonomy cache and check it against the pin list
+        if: steps.taxonomy-cache.outputs.cache-hit != 'true'
+        run: |
           # --jobs: offline Arelle loads at once. One per core (4 on ubuntu-24.04 for a public repository); an NT
           # release peaks at 1.1 GB, plus about 2.5 GB for warm_cache.py itself after the download.
           "$RUNNER_TEMP/venv/bin/python" service/warm_cache.py \
@@ -170,20 +232,6 @@ jobs:
 
       ## ---------- image ----------
 
-      - name: Log in to Vercel Container Registry
-        if: steps.meta.outputs.push == 'true'
-        uses: vercel/vcr-action/login@v1
-        with:
-          team: ${{ vars.VERCEL_TEAM_ID }}
-
-      - name: Refuse to overwrite an existing version
-        if: steps.meta.outputs.push == 'true'
-        run: |
-          if docker manifest inspect "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}" > /dev/null 2>&1; then
-            echo "Tag ${{ steps.meta.outputs.version }} already exists. Bump service/VERSION." >&2
-            exit 1
-          fi
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
 
@@ -219,6 +267,14 @@ jobs:
             echo "A layer is over 1.9 GB uncompressed. Check its compressed size, or split the taxonomy cache COPY by host." >&2
             exit 1
           fi
+
+      # Again, right before pushing: the token from the first login can expire during the build and verify steps
+      # (run 48005142467 failed its push with 403 "invalidToken" 21 minutes after logging in).
+      - name: Log in to Vercel Container Registry again
+        if: steps.meta.outputs.push == 'true'
+        uses: vercel/vcr-action/login@v1
+        with:
+          team: ${{ vars.VERCEL_TEAM_ID }}
 
       - name: Push image
         id: push
