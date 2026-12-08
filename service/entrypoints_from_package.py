@@ -5,7 +5,7 @@ Maintenance tool, run by hand when a taxonomy year is added (not part of the ima
 are only read for their META-INF/taxonomyPackage.xml; the image build fetches the files themselves from the
 publishers' URLs through Arelle's web cache (see warm_cache.py).
 
-    python -I service/entrypoints_from_package.py --regime esef-2024 --disclosure-system esef-2024 \\
+    python -I service/entrypoints_from_package.py --regime esef-2024 \\
         --source-url https://www.esma.europa.eu/sites/default/files/2025-01/esef_taxonomy_2024.zip \\
         .tmp/taxonomies/esef_taxonomy_2024.zip
 
@@ -47,7 +47,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--manifest", type=Path, default=Path(__file__).with_name("cache_entrypoints.json"))
     parser.add_argument("--regime", required=True, help="Key in the manifest, e.g. esef-2024.")
-    parser.add_argument("--disclosure-system", help="Arelle disclosure system name used to validate this regime.")
     parser.add_argument("--source-url", action="append", default=[],
                         help="Where the package zip was downloaded from (recorded for provenance).")
     parser.add_argument("--extra", action="append", default=[], help="Additional entry point URL.")
@@ -66,7 +65,6 @@ def main() -> int:
 
     manifest = json.loads(args.manifest.read_text(encoding="utf-8")) if args.manifest.exists() else {"regimes": {}}
     manifest["regimes"][args.regime] = {
-        "disclosureSystem": args.disclosure_system,
         "packageSources": args.source_url,
         "entryPoints": entry_points,
     }

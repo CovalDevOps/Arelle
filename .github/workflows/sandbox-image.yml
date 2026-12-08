@@ -1,24 +1,34 @@
-## Builds the Arelle validation image for Vercel Sandbox, with Arelle's web cache pre-filled for every regime
+## Builds the Arelle fact extraction image for Vercel Sandbox, with Arelle's web cache pre-filled for every regime
 ## in service/cache_entrypoints.json, verifies it offline, and pushes it to Vercel Container Registry.
 ##
 ## The taxonomy cache is warmed once per version of the entry-point list, pin list and warm-up code, and kept in
 ## the Actions cache, so rebuilding for a code change reuses it instead of re-downloading. Every warm-up is
-## checked against service/taxonomy-cache.lock.json (SHA-256 of every file): if a publisher has changed,
-## added or removed a file, the build fails and prints how to review and accept the change. So an evicted
-## Actions cache (7 days unused) costs a re-download, never a silent change of taxonomy content.
+## checked against service/taxonomy-cache.lock.json (one SHA-256 per taxonomy folder, over every file in it): if a
+## publisher has changed, added or removed a file, the build fails and prints how to review and accept the
+## change. So an evicted Actions cache (7 days unused) costs a re-download, never a silent change of taxonomy
+## content.
 ##
 ## Builds and pushes when service/VERSION changes on qa (e.g. merging a PR that bumps it): tags
 ## :<service/VERSION>  (never moved)  and  :qa  (moved to every new build). master does not build: the
 ## image tested from qa is promoted to :prod as-is, never rebuilt.
 ## Promotion to :prod is a separate workflow (sandbox-image-promote.yml).
 ##
-## Pull requests that touch service/ build and verify only; nothing is pushed.
+## Every run also writes coval-taxonomies.json (service/taxonomy_manifest.py): the regimes and entry points bundled
+## in the image, kept as a run artifact. After a push, it is written to the Vercel config store under
+## <TAXONOMY_KEY_PREFIX><version> (dots as "_") and <TAXONOMY_KEY_PREFIX>qa, gzip+base64-encoded
+## (service/upload_config_manifest.py), so callers can check supported taxonomies without starting a sandbox.
+##
+## Pull requests that touch service/ build and verify only; nothing is pushed or uploaded.
 ##
 ## Repository variables:
-##   VERCEL_TEAM_ID       team ID (team_...), used to log in to VCR via OIDC
-##   VERCEL_TEAM_SLUG     team slug as in the dashboard URL
-##   VERCEL_PROJECT_SLUG  Vercel project that owns the image repository (same project as the Layer 1 caller,
-##                        or share the repository with it)
+##   VERCEL_TEAM_ID              team ID (team_...), used to log in to VCR via OIDC and to address the config store
+##   VERCEL_TEAM_SLUG            team slug as in the dashboard URL
+##   VERCEL_PROJECT_SLUG         Vercel project that owns the image repository (same project as the Layer 1 caller,
+##                               or share the repository with it)
+##   VERCEL_CONFIG_STORE         config store ID (ecfg_...); a connection string also works (only its ID is used)
+##   TAXONOMY_KEY_PREFIX         prefix for the manifest keys, letters, digits, "_" and "-" only
+## Repository secrets:
+##   VERCEL_TOKEN                Vercel access token for the team, able to write to the config store
 ## The team needs a VCR OIDC policy with read and write access for this GitHub repository.
 
 name: Sandbox image
@@ -49,10 +59,16 @@ jobs:
   build:
     name: Build, verify and push
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # A full taxonomy warm-up (cache miss) downloads in parallel, then loads every regime offline: 54 minutes on a
+    # 20-core workstation (40 download, 14 offline check; 7 December 2026), so expect more here. The limit is kept
+    # high for the --crawl fallback, which takes hours. Runs that reuse the cached warm-up finish in minutes.
+    # GitHub-hosted runners allow at most 360.
+    timeout-minutes: 330
     permissions:
       contents: read
       id-token: write  # VCR login via OIDC
+    outputs:
+      push: ${{ steps.meta.outputs.push }}
     env:
       # Inside the workspace but outside the main build context (service/Dockerfile.dockerignore is an allowlist).
       TAXONOMY_DIR: ${{ github.workspace }}/.taxonomy-cache
@@ -84,7 +100,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.TAXONOMY_DIR }}
-          key: arelle-taxonomy-${{ hashFiles('service/cache_entrypoints.json', 'service/taxonomy-cache.lock.json', 'service/warm_cache.py', 'service/arelle_cache.py', 'service/certs/**') }}
+          key: arelle-taxonomy-${{ hashFiles('service/cache_entrypoints.json', 'service/taxonomy-cache.lock.json', 'service/warm_cache.py', 'service/fetch_taxonomy.py', 'service/arelle_cache.py', 'service/certs/**') }}
 
       - name: Set up Python
         if: steps.taxonomy-cache.outputs.cache-hit != 'true'
@@ -97,8 +113,10 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet -c requirements.txt -r service/requirements.txt
+          # --jobs: offline Arelle loads at once. One per core (4 on ubuntu-24.04 for a public repository); an NT
+          # release peaks at 1.1 GB, plus about 2.5 GB for warm_cache.py itself after the download.
           "$RUNNER_TEMP/venv/bin/python" service/warm_cache.py \
-            --dest "$TAXONOMY_DIR/cache" --report "$TAXONOMY_DIR/cache-manifest.json" --jobs 6 \
+            --dest "$TAXONOMY_DIR/cache" --report "$TAXONOMY_DIR/cache-manifest.json" --jobs 4 \
             --lock service/taxonomy-cache.lock.json
 
       - name: Upload warm-up report on pin list mismatch
@@ -132,6 +150,23 @@ jobs:
         with:
           name: taxonomy-cache-manifest-${{ steps.meta.outputs.version }}-${{ github.run_number }}
           path: ${{ env.TAXONOMY_DIR }}/cache-manifest.json
+
+      ## Bundled taxonomies for callers (coval-taxonomies.json); uploaded to the config store by the next job.
+      - name: Write supported taxonomy manifest
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python3 service/taxonomy_manifest.py \
+            --cache-manifest "$TAXONOMY_DIR/cache-manifest.json" \
+            --out "$RUNNER_TEMP/taxonomy-manifest/coval-taxonomies.json" \
+            --version "$VERSION" --git-sha "$GITHUB_SHA"
+
+      - name: Upload supported taxonomy manifest
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coval-taxonomies
+          path: ${{ runner.temp }}/taxonomy-manifest/coval-taxonomies.json
+          if-no-files-found: error
 
       ## ---------- image ----------
 
@@ -222,3 +257,38 @@ jobs:
             echo ""
             echo "VCR must finish preparing the image (status **Ready** on the repository page) before Sandbox can start it."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  ## Separate job so a failed upload can be re-run on its own (re-running the build would stop at "Refuse to
+  ## overwrite an existing version"), and so the store token never shares a job with VCR push rights.
+  config-store:
+    name: Upload taxonomy manifest to config store
+    needs: build
+    if: needs.build.outputs.push == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout upload script
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+          sparse-checkout: service/upload_config_manifest.py
+          sparse-checkout-cone-mode: false
+
+      - name: Download supported taxonomy manifest
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: coval-taxonomies
+          path: ${{ runner.temp }}/taxonomy-manifest
+
+      - name: Upsert manifest keys
+        env:
+          VERCEL_CONFIG_STORE: ${{ vars.VERCEL_CONFIG_STORE }}
+          TAXONOMY_KEY_PREFIX: ${{ vars.TAXONOMY_KEY_PREFIX }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          python3 service/upload_config_manifest.py \
+            --manifest "$RUNNER_TEMP/taxonomy-manifest/coval-taxonomies.json" --key-suffix qa \
+            | tee -a "$GITHUB_STEP_SUMMARY"

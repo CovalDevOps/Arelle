@@ -34,6 +34,9 @@ IGNORED_CODES = {"webCache:retryingOperation"}
 # Intermediate CA certificates for publishers whose servers don't send their full chain (see certs/README.md).
 # Added to the CA bundle for online warm-up only; each must still chain to a root in certifi's bundle.
 EXTRA_CA_DIR = Path(__file__).with_name("certs")
+# Per regime. An online warm-up of an NT release fetches thousands of small files one at a time and can take well
+# over an hour; offline loads take minutes.
+LOAD_TIMEOUT_SECONDS = int(os.environ.get("ARELLE_LOAD_TIMEOUT_SECONDS", str(4 * 3600)))
 
 
 def _ca_bundle(work: Path) -> Path:
@@ -91,7 +94,8 @@ def load_entry_points(regime: str, entry_points: list[str], cache_dir: Path, onl
             # Read by the OpenSSL default verify paths that truststore uses on Linux.
             env["SSL_CERT_FILE"] = str(_ca_bundle(Path(work)))
         started = time.monotonic()
-        proc = subprocess.run(cmd, cwd=APP_DIR, env=env, capture_output=True, text=True, timeout=3600)
+        proc = subprocess.run(cmd, cwd=APP_DIR, env=env, capture_output=True, text=True,
+                              timeout=LOAD_TIMEOUT_SECONDS)
         seconds = time.monotonic() - started
 
         problems: list[str] = []
