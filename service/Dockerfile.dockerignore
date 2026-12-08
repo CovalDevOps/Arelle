@@ -15,7 +15,5 @@ service/build_image.sh
 service/set_github_vars.sh
 # Build-time only (warm-up TLS); not needed in the offline image.
 service/certs
-# CI-only: access checks, and publishing the supported taxonomy manifest.
+# CI-only: access checks.
 service/preflight.py
-service/taxonomy_manifest.py
-service/upload_config_manifest.py

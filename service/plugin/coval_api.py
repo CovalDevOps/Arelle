@@ -1,10 +1,11 @@
 """
 CoVal REST API for the Arelle web server.
 
-Replaces Arelle's stock REST routes (CntlrWebMain) with a small upload-only JSON API:
+Replaces Arelle's stock REST routes (CntlrWebMain) with a small JSON API:
 
     GET  /health        Liveness and build info. No authentication.
-    POST /v1/xbrl-json  Load an uploaded filing and return its facts as xBRL-JSON (OIM), with the Arelle log.
+    POST /v1/xbrl-json  Load a filing (a Vercel Blob link, or uploaded) and return its facts as xBRL-JSON (OIM),
+                        with the Arelle log.
 
 Facts are extracted as filed. The service does not validate filings: it does not run Arelle's XBRL 2.1, Dimensions
 or calculation validation, nor any regulator's filing rules (ESEF, Dutch KvK). A response therefore says nothing about
@@ -16,14 +17,21 @@ server can reach (file=...), set every query parameter as an Arelle option, and 
 /rest/stopWebServer. Here, every Arelle option is set by this module; callers choose only from the parameters below.
 
 POST /v1/xbrl-json
-    Body, either:
-      - multipart/form-data with the filing in a part named "file" (.zip report package or archive, .xbrl, .xml,
-        .xhtml, .html, .htm), or
+    Body, one of:
+      - application/json: {"filing": "<Vercel Blob URL>"} (optionally "entrypoint": "<path in zip>"). The server
+        downloads the filing itself, so it is not sent through the API. The URL must be https:// on a Vercel Blob
+        host (*.blob.vercel-storage.com, or COVAL_API_FILING_HOSTS); a signed URL carries its own token, and no
+        other credential is sent. Redirects outside those hosts are refused. The URL's query string (the signature)
+        is never logged or returned. The file name at the end of the URL path decides how it is read, as for an
+        upload.
+      - multipart/form-data with the filing in a part named "file", or
       - the raw bytes of a zip with Content-Type application/zip (optional X-File-Name header; a .xbri or .xbr
         name marks it as a report package of that kind).
+    Files: a .zip report package or archive (.xbri, .xbr, .zip), or one .xbrl, .xml, .xhtml, .html or .htm document.
     Query parameters (all optional):
-      entrypoint        Path inside the zip to load. Without it, Arelle finds the entry points itself (report
-                        package reports, else inline documents, else instances).
+      entrypoint        Path inside the zip to load (takes precedence over the JSON field). Without it, Arelle
+                        finds the entry points itself (report package reports, else inline documents, else
+                        instances).
       validate, disclosureSystem
                         Not supported: no validation is run. A request with either is refused with 400, so no
                         caller can take a response as validated.
@@ -45,9 +53,10 @@ POST /v1/xbrl-json
         "build": <contents of /app/BUILD_INFO.json, or null>
       }
     200 when at least one report was produced, 422 when nothing could be loaded (the log says why), 400/401/413/415
-    for request problems. A 200 can still carry errors: a report whose taxonomy could not be loaded comes back with
-    no facts (complete=false). Check complete and errorCount. complete=true means every file loaded, not that
-    the filing was validated.
+    for request problems (400 too when Vercel Blob refuses the link, e.g. an expired signed URL), 502 when the
+    filing could not be downloaded (Blob store error or unreachable). A 200 can still carry errors: a report whose
+    taxonomy could not be loaded comes back with no facts (complete=false). Check complete and errorCount.
+    complete=true means every file loaded, not that the filing was validated.
 
     A structure is how the report's statements are laid out and add up — what xBRL-JSON leaves out, because it does not
     carry the linkbases:
@@ -71,7 +80,11 @@ POST /v1/xbrl-json
 Environment:
     COVAL_API_TOKEN             Required bearer token. The server refuses to start without it, unless
                                 COVAL_API_ALLOW_NO_TOKEN=1 (local development only).
-    COVAL_API_MAX_UPLOAD_MB     Largest accepted request body, default 100.
+    COVAL_API_MAX_UPLOAD_MB     Largest accepted filing (uploaded or downloaded), default 100.
+    COVAL_API_FILING_HOSTS      Comma-separated host suffixes a {"filing": url} may name, default
+                                blob.vercel-storage.com (matches its subdomains only).
+    COVAL_API_DOWNLOAD_TIMEOUT_SECONDS
+                                Network timeout for downloading a filing, default 60.
     COVAL_API_MAX_LOG_ENTRIES   Most log entries returned, default 2000 (error-level entries are always kept).
 
 Requests are processed one at a time: Arelle's controller and log buffer are shared by the whole process. Scale by
@@ -88,6 +101,9 @@ import os
 import posixpath
 import sys
 import threading
+import urllib.error
+import urllib.parse
+import urllib.request
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -127,6 +143,10 @@ _inRequest = False  # True while this module's request handler is running Arelle
 _allowedRoots: tuple[str, ...] = ()  # real paths uploads may read from: the taxonomy cache and Arelle's own files
 _token: str | None = None
 _maxUploadBytes = 100 * 1024 * 1024
+# Hosts a {"filing": url} request may name: Vercel Blob (public and private stores). Suffix match on the host name.
+_filingHosts: tuple[str, ...] = (".blob.vercel-storage.com",)
+_downloadTimeout = 60.0
+MAX_JSON_BODY_BYTES = 64 * 1024
 _maxLogEntries = 2000
 _buildInfo: dict[str, Any] | None = None
 
@@ -152,12 +172,14 @@ def _authorise() -> None:
         raise _error(401, "Missing or invalid bearer token.")
 
 
-def _readUpload() -> tuple[str, bytes]:
-    """Return (file name, bytes) of the uploaded filing."""
+def _readUpload() -> tuple[str, bytes, str | None]:
+    """Return (file name, bytes, entrypoint from a JSON body or None) of the filing."""
     length = request.content_length
+    contentType = (request.content_type or "").split(";")[0].strip().lower()
+    if contentType == "application/json":
+        return _readFilingLink(length)
     if length is not None and length > _maxUploadBytes:
         raise _error(413, f"Upload exceeds {_maxUploadBytes // (1024 * 1024)} MB.")
-    contentType = (request.content_type or "").split(";")[0].strip().lower()
     if contentType == "multipart/form-data":
         upload = request.files.get("file")
         if upload is None:
@@ -168,12 +190,78 @@ def _readUpload() -> tuple[str, bytes]:
         data = request.body.read(_maxUploadBytes + 1)
         name = request.get_header("X-File-Name") or "upload.zip"
     else:
-        raise _error(415, "Send the filing as multipart/form-data (part 'file') or as application/zip.")
+        raise _error(415, 'Send {"filing": "<Vercel Blob URL>"} as application/json, or the filing itself as '
+                          "multipart/form-data (part 'file') or application/zip.")
     if len(data) > _maxUploadBytes:
         raise _error(413, f"Upload exceeds {_maxUploadBytes // (1024 * 1024)} MB.")
     if not data:
         raise _error(400, "The uploaded file is empty.")
-    return name, data
+    return name, data, None
+
+
+def _readFilingLink(length: int | None) -> tuple[str, bytes, str | None]:
+    """{"filing": url[, "entrypoint": path]}: download the filing from Vercel Blob."""
+    if length is not None and length > MAX_JSON_BODY_BYTES:
+        raise _error(413, "JSON body too large.")
+    try:
+        body = json.loads(request.body.read(MAX_JSON_BODY_BYTES + 1) or b"null")
+    except ValueError:
+        raise _error(400, "The request body is not valid JSON.")
+    if not isinstance(body, dict) or not isinstance(body.get("filing"), str) or not body["filing"].strip():
+        raise _error(400, 'The JSON body must be {"filing": "<Vercel Blob URL>"}.')
+    entrypoint = body.get("entrypoint")
+    if entrypoint is not None and not isinstance(entrypoint, str):
+        raise _error(400, "entrypoint must be a string.")
+    url = body["filing"].strip()
+    name = posixpath.basename(urllib.parse.unquote(urllib.parse.urlsplit(url).path)) or "upload"
+    return name, _download(url), entrypoint
+
+
+def _isFilingHost(url: str) -> bool:
+    parts = urllib.parse.urlsplit(url)
+    host = (parts.hostname or "").lower()
+    return (parts.scheme == "https" and parts.username is None
+            and any(host.endswith(suffix) and host != suffix.lstrip(".") for suffix in _filingHosts))
+
+
+def _redacted(url: str) -> str:
+    """The URL without its query string or fragment, which carry a signed URL's token."""
+    parts = urllib.parse.urlsplit(url)
+    return f"{parts.scheme}://{parts.hostname or ''}{parts.path}"
+
+
+class _FilingRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        if not _isFilingHost(newurl):
+            raise _error(400, f"The filing URL redirects outside Vercel Blob ({_redacted(newurl)}).")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _download(url: str) -> bytes:
+    """GET a Vercel Blob URL (a signed URL carries its own token), up to the upload size limit."""
+    if not _isFilingHost(url):
+        hosts = ", ".join("*" + suffix for suffix in _filingHosts)
+        raise _error(400, f"filing must be an https:// Vercel Blob URL ({hosts}).")
+    opener = urllib.request.build_opener(_FilingRedirects)
+    request_ = urllib.request.Request(url, headers={"User-Agent": "coval-arelle-api"})
+    try:
+        with opener.open(request_, timeout=_downloadTimeout) as resp:
+            declared = resp.headers.get("Content-Length")
+            if declared and declared.isdigit() and int(declared) > _maxUploadBytes:
+                raise _error(413, f"The filing exceeds {_maxUploadBytes // (1024 * 1024)} MB.")
+            data = resp.read(_maxUploadBytes + 1)
+    except urllib.error.HTTPError as exc:
+        # 4xx: the link is wrong, expired or not allowed; 5xx: the store failed.
+        raise _error(400 if exc.code < 500 else 502,
+                     f"Downloading the filing from {_redacted(url)} returned HTTP {exc.code}.")
+    except (urllib.error.URLError, OSError) as exc:
+        reason = getattr(exc, "reason", exc)
+        raise _error(502, f"Downloading the filing from {_redacted(url)} failed: {reason}")
+    if len(data) > _maxUploadBytes:
+        raise _error(413, f"The filing exceeds {_maxUploadBytes // (1024 * 1024)} MB.")
+    if not data:
+        raise _error(400, "The downloaded filing is empty.")
+    return data
 
 
 def _asZip(name: str, data: bytes) -> tuple[str, bytes, list[str]]:
@@ -425,7 +513,9 @@ def xbrlJson() -> HTTPResponse:
                           "not validate filings.")
     entrypoint = (request.query.get("entrypoint") or "").strip() or None
 
-    name, data = _readUpload()
+    name, data, bodyEntrypoint = _readUpload()
+    if entrypoint is None and bodyEntrypoint:
+        entrypoint = bodyEntrypoint.strip() or None
     archiveName, zipBytes, members = _asZip(name, data)
     if entrypoint is not None and entrypoint not in members:
         raise _error(400, "entrypoint must be the path of a file inside the uploaded zip.")
@@ -506,7 +596,7 @@ def _errorPage(message: str) -> Any:
 
 
 def startWebServer(app: Bottle, cntlr: Any, host: str, port: str, server: str) -> str:
-    global _token, _maxUploadBytes, _maxLogEntries, _buildInfo, _allowedRoots
+    global _token, _maxUploadBytes, _maxLogEntries, _buildInfo, _allowedRoots, _filingHosts, _downloadTimeout
     _token = os.environ.get("COVAL_API_TOKEN") or None
     if _token is None and os.environ.get("COVAL_API_ALLOW_NO_TOKEN") != "1":
         print("COVAL_API_TOKEN is not set; refusing to start. "
@@ -515,9 +605,14 @@ def startWebServer(app: Bottle, cntlr: Any, host: str, port: str, server: str) -
     try:
         _maxUploadBytes = int(os.environ.get("COVAL_API_MAX_UPLOAD_MB", "100")) * 1024 * 1024
         _maxLogEntries = int(os.environ.get("COVAL_API_MAX_LOG_ENTRIES", "2000"))
+        _downloadTimeout = float(os.environ.get("COVAL_API_DOWNLOAD_TIMEOUT_SECONDS", "60"))
     except ValueError:
-        print("COVAL_API_MAX_UPLOAD_MB and COVAL_API_MAX_LOG_ENTRIES must be whole numbers.", file=sys.stderr)
+        print("COVAL_API_MAX_UPLOAD_MB, COVAL_API_MAX_LOG_ENTRIES and COVAL_API_DOWNLOAD_TIMEOUT_SECONDS must be "
+              "numbers.", file=sys.stderr)
         sys.exit(2)
+    hosts = os.environ.get("COVAL_API_FILING_HOSTS")
+    if hosts:
+        _filingHosts = tuple("." + h.strip().lstrip("*.").lower() for h in hosts.split(",") if h.strip())
     import arelle
     _allowedRoots = tuple(sorted({
         # --cacheDirectory is applied to the web cache per run(), so take it from the startup options.
@@ -539,8 +634,9 @@ def startWebServer(app: Bottle, cntlr: Any, host: str, port: str, server: str) -
 
 __pluginInfo__ = {
     "name": "CoVal REST API",
-    "version": "0.3.0",
-    "description": "Upload-only JSON API returning xBRL-JSON facts and each report's statement structure; replaces the stock REST routes.",
+    "version": "0.4.0",
+    "description": "JSON API returning xBRL-JSON facts and statement structures for a filing given as a Vercel Blob "
+                   "link or an upload; replaces the stock REST routes.",
     "license": "Apache-2",
     "author": authorLabel,
     "copyright": copyrightLabel,
