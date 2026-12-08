@@ -90,14 +90,17 @@ def check_registry(image: str) -> str:
     basic = _docker_credentials(registry)
     upload_url = f"https://{registry}/v2/{repository}/blobs/uploads/"
 
+    # No body and no Content-Type, as Docker sends it: urllib would add an x-www-form-urlencoded Content-Type to
+    # any data (even b""), which VCR rejects with 415. http.client sends Content-Length: 0 for a bodiless POST.
+    def open_upload(authorization: str):
+        return _open(urllib.request.Request(upload_url, method="POST", headers={"Authorization": authorization}))
+
     authorization = f"Basic {basic}"
-    status, headers, body = _open(urllib.request.Request(upload_url, data=b"", method="POST",
-                                                         headers={"Authorization": authorization}))
+    status, headers, body = open_upload(authorization)
     challenge = headers.get("WWW-Authenticate") or headers.get("Www-Authenticate") or ""
     if status == 401 and challenge.lower().startswith("bearer"):
         authorization = f"Bearer {_bearer_token(challenge, basic, repository)}"
-        status, headers, body = _open(urllib.request.Request(upload_url, data=b"", method="POST",
-                                                             headers={"Authorization": authorization}))
+        status, headers, body = open_upload(authorization)
     if status != 202:
         raise CheckError(f"no push access to {image}: opening an upload returned HTTP {status} {body[:500]!r}")
 
