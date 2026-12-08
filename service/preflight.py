@@ -11,7 +11,6 @@ expired credential fails the run in seconds rather than after an hour of warm-up
         Fetches one entry point per publisher host in cache_entrypoints.json over https://, with the CA bundle the
         warm-up uses. Run before a warm-up (cache miss) only.
 
-The config store check is upload_config_manifest.py --check (it runs with the store token, in its own job).
 Standard library only. Exits non-zero, with the reason, on any failure.
 """
 from __future__ import annotations

@@ -13,28 +13,19 @@
 ## image tested from qa is promoted to :prod as-is, never rebuilt.
 ## Promotion to :prod is a separate workflow (sandbox-image-promote.yml).
 ##
-## Every run also writes coval-taxonomies.json (service/taxonomy_manifest.py): the regimes and entry points bundled
-## in the image, kept as a run artifact. After a push, it is written to the Vercel config store under
-## <TAXONOMY_KEY_PREFIX><version> (dots as "_") and <TAXONOMY_KEY_PREFIX>qa, gzip+base64-encoded
-## (service/upload_config_manifest.py), so callers can check supported taxonomies without starting a sandbox.
-##
-## Pull requests that touch service/ build and verify only; nothing is pushed or uploaded.
+## Pull requests that touch service/ build and verify only; nothing is pushed.
 ##
 ## Access is checked first, so a bad credential fails the run in seconds rather than after the warm-up and build
-## (service/preflight.py, upload_config_manifest.py --check): push rights on the image repository, write access to
-## the config store (upserts the key ci-preflight, outside TAXONOMY_KEY_PREFIX), and, on a cache miss, that every
-## taxonomy publisher answers. Pull requests skip the registry and store checks.
+## (service/preflight.py): push rights on the image repository and, on a cache miss, that every taxonomy publisher
+## answers. Pull requests skip the registry check.
 ##
 ## Repository variables:
-##   VERCEL_TEAM_ID              team ID (team_...), used to log in to VCR via OIDC and to address the config store
+##   VERCEL_TEAM_ID              team ID (team_...), used to log in to VCR via OIDC
 ##   VERCEL_TEAM_SLUG            team slug as in the dashboard URL
 ##   VERCEL_PROJECT_SLUG         Vercel project that owns the image repository (same project as the Layer 1 caller,
 ##                               or share the repository with it)
-##   VERCEL_CONFIG_STORE         config store ID (ecfg_...); a connection string also works (only its ID is used)
-##   TAXONOMY_KEY_PREFIX         prefix for the manifest keys, letters, digits, "_" and "-" only
-## Repository secrets:
-##   VERCEL_TOKEN                Vercel access token for the team, able to write to the config store
-## The team needs a VCR OIDC policy with read and write access for this GitHub repository.
+## No secrets: the image is pushed with GitHub's OIDC identity. The team needs a VCR OIDC policy with read and
+## write access for this GitHub repository.
 
 name: Sandbox image
 
@@ -61,36 +52,8 @@ env:
   PYTHON_VERSION: '3.14.7'
 
 jobs:
-  ## Proves VERCEL_TOKEN can write to the config store before the build starts (an hour on a cache miss), in its
-  ## own job so the store token never shares a job with VCR push rights. Registry access is checked at the start
-  ## of the build job, which holds those rights.
-  preflight-config-store:
-    name: Check config store access
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout upload script
-        if: github.event_name != 'pull_request'
-        uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 1
-          sparse-checkout: service/upload_config_manifest.py
-          sparse-checkout-cone-mode: false
-
-      - name: Check config store write access
-        if: github.event_name != 'pull_request'
-        env:
-          VERCEL_CONFIG_STORE: ${{ vars.VERCEL_CONFIG_STORE }}
-          TAXONOMY_KEY_PREFIX: ${{ vars.TAXONOMY_KEY_PREFIX }}
-          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: python3 service/upload_config_manifest.py --check
-
   build:
     name: Build, verify and push
-    needs: preflight-config-store
     runs-on: ubuntu-24.04
     # A full taxonomy warm-up (cache miss) downloads in parallel, then loads every regime offline: 54 minutes on a
     # 20-core workstation (40 download, 14 offline check; 7 December 2026), so expect more here. The limit is kept
@@ -100,8 +63,6 @@ jobs:
     permissions:
       contents: read
       id-token: write  # VCR login via OIDC
-    outputs:
-      push: ${{ steps.meta.outputs.push }}
     env:
       # Inside the workspace but outside the main build context (service/Dockerfile.dockerignore is an allowlist).
       TAXONOMY_DIR: ${{ github.workspace }}/.taxonomy-cache
@@ -127,7 +88,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       ## ---------- access checks (fail in seconds, not after the warm-up and build) ----------
-      ## The config store token is checked in the preflight-config-store job; publishers just before a warm-up.
+      ## Publisher access is checked just before a warm-up (cache miss only).
 
       - name: Log in to Vercel Container Registry
         if: steps.meta.outputs.push == 'true'
@@ -213,23 +174,6 @@ jobs:
           name: taxonomy-cache-manifest-${{ steps.meta.outputs.version }}-${{ github.run_number }}
           path: ${{ env.TAXONOMY_DIR }}/cache-manifest.json
 
-      ## Bundled taxonomies for callers (coval-taxonomies.json); uploaded to the config store by the next job.
-      - name: Write supported taxonomy manifest
-        env:
-          VERSION: ${{ steps.meta.outputs.version }}
-        run: |
-          python3 service/taxonomy_manifest.py \
-            --cache-manifest "$TAXONOMY_DIR/cache-manifest.json" \
-            --out "$RUNNER_TEMP/taxonomy-manifest/coval-taxonomies.json" \
-            --version "$VERSION" --git-sha "$GITHUB_SHA"
-
-      - name: Upload supported taxonomy manifest
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: coval-taxonomies
-          path: ${{ runner.temp }}/taxonomy-manifest/coval-taxonomies.json
-          if-no-files-found: error
-
       ## ---------- image ----------
 
       - name: Set up Docker Buildx
@@ -313,38 +257,3 @@ jobs:
             echo ""
             echo "VCR must finish preparing the image (status **Ready** on the repository page) before Sandbox can start it."
           } >> "$GITHUB_STEP_SUMMARY"
-
-  ## Separate job so a failed upload can be re-run on its own (re-running the build would stop at "Refuse to
-  ## overwrite an existing version"), and so the store token never shares a job with VCR push rights.
-  config-store:
-    name: Upload taxonomy manifest to config store
-    needs: build
-    if: needs.build.outputs.push == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout upload script
-        uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 1
-          sparse-checkout: service/upload_config_manifest.py
-          sparse-checkout-cone-mode: false
-
-      - name: Download supported taxonomy manifest
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: coval-taxonomies
-          path: ${{ runner.temp }}/taxonomy-manifest
-
-      - name: Upsert manifest keys
-        env:
-          VERCEL_CONFIG_STORE: ${{ vars.VERCEL_CONFIG_STORE }}
-          TAXONOMY_KEY_PREFIX: ${{ vars.TAXONOMY_KEY_PREFIX }}
-          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          python3 service/upload_config_manifest.py \
-            --manifest "$RUNNER_TEMP/taxonomy-manifest/coval-taxonomies.json" --key-suffix qa \
-            | tee -a "$GITHUB_STEP_SUMMARY"
