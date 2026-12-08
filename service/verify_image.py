@@ -3,12 +3,15 @@ Checks run inside the built sandbox image (CI runs it with `docker run --network
 test runs it inside a real Vercel Sandbox):
 
 1. Every file listed in the cache manifest is in the image with the recorded checksum.
-2. Every regime's entry points load from the cache with Arelle offline, with no missing files.
-3. The Arelle config directory (XDG_CONFIG_HOME) is writable.
-4. The REST API (start_server.sh) starts, requires its token, has the stock Arelle routes switched off, and returns
+2. The Arelle config directory (XDG_CONFIG_HOME) is writable.
+3. The REST API (start_server.sh) starts, requires its token, has the stock Arelle routes switched off, and returns
    xBRL-JSON for an inline document against a cached taxonomy.
 
 Exits non-zero on any failure.
+
+Every regime's entry points are not loaded again here: warm_cache.py already loaded them all offline from the
+same files, and check 1 proves the image holds exactly those files (repeating the loads took about 19 minutes
+on a 4-core CI runner).
 """
 from __future__ import annotations
 
@@ -23,10 +26,9 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from arelle_cache import APP_DIR, load_entry_points, load_manifest, print_result
+from arelle_cache import APP_DIR
 
 CACHE_DIR = Path(os.environ.get("ARELLE_CACHE_DIR", "/opt/arelle/cache"))
 CACHE_MANIFEST = Path(os.environ.get("ARELLE_CACHE_MANIFEST", "/opt/arelle/cache-manifest.json"))
@@ -138,17 +140,6 @@ def main() -> int:
         print(build_info.read_text(encoding="utf-8").strip())
 
     errors = check_cache_files() + check_writable_config() + check_api()
-    regimes = load_manifest()
-    # CPU-bound (each entry point parses its full DTS), so one Arelle process per regime in parallel.
-    with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
-        results = list(pool.map(
-            lambda item: load_entry_points(item[0], item[1]["entryPoints"], CACHE_DIR, online=False),
-            regimes.items()))
-    for regime, result in zip(regimes, results):
-        print_result(result)
-        errors += [f"{regime}: {p}" for p in result.problems]
-        if result.returncode != 0:
-            errors.append(f"{regime}: arelleCmdLine exited {result.returncode}")
 
     for error in errors[:50]:
         print(f"ERROR {error}", file=sys.stderr)
