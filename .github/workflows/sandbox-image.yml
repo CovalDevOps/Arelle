@@ -11,7 +11,8 @@
 ## Builds and pushes when service/VERSION changes on qa (e.g. merging a PR that bumps it): tags
 ## :<service/VERSION>  (never moved)  and  :qa  (moved to every new build). master does not build: the
 ## image tested from qa is promoted to :prod as-is, never rebuilt.
-## Promotion to :prod is a separate workflow (sandbox-image-promote.yml).
+## Promotion to :prod is a separate workflow (sandbox-image-promote.yml), run automatically when qa is merged
+## into master with a service/VERSION change.
 ##
 ## Pull requests that touch service/ build and verify only; nothing is pushed.
 ##
