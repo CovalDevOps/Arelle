@@ -1,0 +1,410 @@
+{
+ "_comment": [
+  "Pins the taxonomy files in the sandbox image's Arelle web cache, as produced by warm_cache.py: one",
+  "SHA-256 per folder (scheme, host and two path segments) over the path and SHA-256 of every file in it.",
+  "The full per-file list is the cache-manifest.json each CI run uploads (taxonomy-cache-manifest-*).",
+  "The image build fails if a fresh warm-up differs. Do not edit by hand: to accept a change, follow the",
+  "instructions the failed build prints (warm_cache.py --update-lock)."
+ ],
+ "format": 2,
+ "entrypointsSha256": "766bf3b85fe9d8b6a21ace50ea68443b4d29e4c42179053519823e3d1c12d49e",
+ "files": 173113,
+ "prefixes": {
+  "http/www.esma.europa.eu/taxonomy/2020-03-16": {
+   "files": 77,
+   "sha256": "184847f8ad62c35ac5be06ab940f88838f6f0c0249b227d541f29204aec1719c"
+  },
+  "http/www.esma.europa.eu/taxonomy/2021-03-24": {
+   "files": 80,
+   "sha256": "2d30ca89be59e57bbb45ef6510ebbef123d7c802920936d0d75b50fa8efbe5b5"
+  },
+  "http/www.esma.europa.eu/taxonomy/ext": {
+   "files": 1,
+   "sha256": "b8b73a659cd07c7711456590050914f6595c8fdd27271f39dfae61f28f90bff4"
+  },
+  "http/www.nltaxonomie.nl/2011/xbrl": {
+   "files": 2,
+   "sha256": "75cc3d5709a9781c17c6fb1e0f03bc5a82388b313c4c4a6652454930b595cfb1"
+  },
+  "http/www.nltaxonomie.nl/2013/xbrl": {
+   "files": 3,
+   "sha256": "dcbe2bc62964a772a4e7e21855d148d16e7c70fa53568c41be50c581596ac985"
+  },
+  "http/www.nltaxonomie.nl/2016/xbrl": {
+   "files": 3,
+   "sha256": "0316d3ac967491ca3296e2fb5c694a6c56b9abdea44bd032e1836357fc2b090f"
+  },
+  "http/www.nltaxonomie.nl/2017/xbrl": {
+   "files": 3,
+   "sha256": "eea739fb1895dd6ddc9e73adf9ae03e18c6c29f1af5f5c8a8dbb7ea6d5d936b5"
+  },
+  "http/www.nltaxonomie.nl/2019/xbrl": {
+   "files": 3,
+   "sha256": "edde27ebd0b5e62b66508b6ff15e68f210c89f29fa446e65d2084a9d296c26c9"
+  },
+  "http/www.nltaxonomie.nl/nt16/bzk": {
+   "files": 135,
+   "sha256": "982899ea7617cac9c766bcec7905116880b8e4488fdcbe969a6ce64394895f94"
+  },
+  "http/www.nltaxonomie.nl/nt16/ezk": {
+   "files": 12,
+   "sha256": "d4b0d3b2cd0c2c9b2f1595b59549e08a5a020483f661eb034ff99fc19cddf3de"
+  },
+  "http/www.nltaxonomie.nl/nt16/iasb": {
+   "files": 10,
+   "sha256": "6f852b0ce44b2319d981192a0fb6b5c32333824946ccd9d2d236021a5aba2484"
+  },
+  "http/www.nltaxonomie.nl/nt16/jenv": {
+   "files": 77,
+   "sha256": "407328323c8a96e4693701747ed2b9428c8770a6d1a8279a39f999762b25f53e"
+  },
+  "http/www.nltaxonomie.nl/nt16/kvk": {
+   "files": 29764,
+   "sha256": "10d76bcff2ede0d11eaaf13333ffa194d55c5ff30a41636bd3c36bec7174349c"
+  },
+  "http/www.nltaxonomie.nl/nt16/rj": {
+   "files": 113,
+   "sha256": "e2e87669012dab4a5c43c2debf5dedc42c58ad0aa10fc76bd6ad272a508acd71"
+  },
+  "http/www.nltaxonomie.nl/nt16/sbr": {
+   "files": 33,
+   "sha256": "c8a61e6bc9db44f0e1bdbc07bc3c38c4b6c43c69c61d988e1cf766fa65178cc9"
+  },
+  "http/www.nltaxonomie.nl/nt17/bzk": {
+   "files": 135,
+   "sha256": "cc98de5020a7bde7959e07943adf9be6522f34072f64e92875db5eb6f86f4e5a"
+  },
+  "http/www.nltaxonomie.nl/nt17/ezk": {
+   "files": 12,
+   "sha256": "9a280bef67b961b7b0f0dee29cca6407a2ad37206225c272e8339169a0c32611"
+  },
+  "http/www.nltaxonomie.nl/nt17/iasb": {
+   "files": 10,
+   "sha256": "b6a13199ce926ca7718d75a7371a1fe67293a6882a1f7d99bdd519e7bbba2087"
+  },
+  "http/www.nltaxonomie.nl/nt17/jenv": {
+   "files": 77,
+   "sha256": "78e2156cbb27d00fe287d0d59c8b8e661a2271d9dba45d8ddafdd141f0d5111d"
+  },
+  "http/www.nltaxonomie.nl/nt17/kvk": {
+   "files": 29980,
+   "sha256": "d68d32e6142dd68281cc8224e1f3f2743e53d67001607b19db8e36d7b4b322fb"
+  },
+  "http/www.nltaxonomie.nl/nt17/rj": {
+   "files": 115,
+   "sha256": "bb1e5f2679b0b98c06303596e0300859811c491d42bdc19215b20304d81866a8"
+  },
+  "http/www.nltaxonomie.nl/nt17/sbr": {
+   "files": 33,
+   "sha256": "56d49af680ad53e9be0d282a10763488b31ecbdbb6bf72a72eca6c9ac6103b14"
+  },
+  "http/www.nltaxonomie.nl/nt18/bzk": {
+   "files": 135,
+   "sha256": "afabff00ebde2125734644c00150c257c6458df5764a477bb95d6436e9d2d527"
+  },
+  "http/www.nltaxonomie.nl/nt18/ezk": {
+   "files": 12,
+   "sha256": "56518525f95087b1ecd2859d5c851e9e8ecf1a165161914e207f046ff0612f36"
+  },
+  "http/www.nltaxonomie.nl/nt18/iasb": {
+   "files": 10,
+   "sha256": "02eedc14e4a00f8a556eaffc5517a714ae30f60960566cc4a43f7a0cb5733548"
+  },
+  "http/www.nltaxonomie.nl/nt18/jenv": {
+   "files": 77,
+   "sha256": "a162bc536324eddd702e1692c77df8b7821e354b027d37594de6a59cec3fb45e"
+  },
+  "http/www.nltaxonomie.nl/nt18/kvk": {
+   "files": 30090,
+   "sha256": "00e4b4587196631e9581ee480914198b299eaaccd7edbb1dfd9a83aa77284e79"
+  },
+  "http/www.nltaxonomie.nl/nt18/rj": {
+   "files": 124,
+   "sha256": "4cb52168194f9b0dfd971a9b3f5dce02dbdcd19a1a3a3c0316a62bc7013cb516"
+  },
+  "http/www.nltaxonomie.nl/nt18/sbr": {
+   "files": 33,
+   "sha256": "25470afed39fe0f990c076bf284307a753f408c2cb56ab133c24b8951a8d1161"
+  },
+  "http/www.nltaxonomie.nl/nt19/bzk": {
+   "files": 135,
+   "sha256": "19842ee97e68da52773ce94942e03daed7b963ce56707ae27b1c8a48c1e88b4b"
+  },
+  "http/www.nltaxonomie.nl/nt19/ezk": {
+   "files": 12,
+   "sha256": "db87a1219b2350984d41aad330144c699388820b09e14862b059bf8945dbe751"
+  },
+  "http/www.nltaxonomie.nl/nt19/jenv": {
+   "files": 77,
+   "sha256": "26484ff1fb210027ba783badc37c39cae3aea49ecf5a51121864ef9758144ffb"
+  },
+  "http/www.nltaxonomie.nl/nt19/kvk": {
+   "files": 25825,
+   "sha256": "559500275d7c1118314088fdc2bd3379d0b4234bc670bc272bf8c9caa8a25bc9"
+  },
+  "http/www.nltaxonomie.nl/nt19/rj": {
+   "files": 129,
+   "sha256": "6ef098a4d1998d1787623536acdf74e78cf53e24b8af4387d1f4b01f683b49d4"
+  },
+  "http/www.nltaxonomie.nl/nt19/sbr": {
+   "files": 33,
+   "sha256": "594e4e6ba5f39393d7f0f2db6163a4096ba72cb900abd31b56df113f4509a8f9"
+  },
+  "http/www.nltaxonomie.nl/nt20/bzk": {
+   "files": 130,
+   "sha256": "b79605305e9eea966b9bae9144f3211b9d7b9622cd38a1a4db00fcc9d29214d4"
+  },
+  "http/www.nltaxonomie.nl/nt20/ezk": {
+   "files": 12,
+   "sha256": "72e7f372cbe6d7b284d5829520d45d0a46083b6d6b2c676777142d965a7cb135"
+  },
+  "http/www.nltaxonomie.nl/nt20/jenv": {
+   "files": 77,
+   "sha256": "6ce8199f3752d3d788f92c558ea26c0812cc20eea84931b016987479114fea1f"
+  },
+  "http/www.nltaxonomie.nl/nt20/kvk": {
+   "files": 26123,
+   "sha256": "224aef51738c21ddd789a10272ff1cf8c81ba927bceeaeb3cabe57145af3d734"
+  },
+  "http/www.nltaxonomie.nl/nt20/rj": {
+   "files": 129,
+   "sha256": "5b68f5768ff2336ed72e881c080f297c3cb8a26b1d4a5554cc61c5b416ebb7b1"
+  },
+  "http/www.nltaxonomie.nl/nt20/sbr": {
+   "files": 33,
+   "sha256": "4e0ac9b9b6fc88460f2bfbc1c5e4aa2cf6ad2fad42f409c8d7aefa8aac759490"
+  },
+  "http/www.nltaxonomie.nl/nt21/bzk": {
+   "files": 144,
+   "sha256": "eecd61b30c5cddba2072b5f0782058831d19bd93f9bc97908c1676e831740057"
+  },
+  "http/www.nltaxonomie.nl/nt21/ezk": {
+   "files": 12,
+   "sha256": "4a473ee73bbdaaabdacdfde8166d2735cf3fa03cbcc9ba5d50cabc44e3e4d060"
+  },
+  "http/www.nltaxonomie.nl/nt21/jenv": {
+   "files": 77,
+   "sha256": "0365fde3ca0bdd336a7749353a9fdca5ff1c128ba7487f2cce94dc088becaa4e"
+  },
+  "http/www.nltaxonomie.nl/nt21/kvk": {
+   "files": 26510,
+   "sha256": "1f095977dab62a543f6880099870c6a1fdcbb137fa876e57451dafff55785970"
+  },
+  "http/www.nltaxonomie.nl/nt21/rj": {
+   "files": 131,
+   "sha256": "3346bb6ee4f53d0cc57a19f232789b53e4ee4cca710bcc610aab12eed81c62ab"
+  },
+  "http/www.nltaxonomie.nl/nt21/sbr": {
+   "files": 33,
+   "sha256": "c2eff3fd4f52b873bfa49b740b266be098c804d827f9ef716f9644a261f08538"
+  },
+  "http/www.w3.org/Math/XMLSchema": {
+   "files": 30,
+   "sha256": "f51f32e4a45ca8ae6fb55f8c007f2f8d13c8a1e284318db404bd2473f3e4438d"
+  },
+  "http/www.xbrl.org/2003": {
+   "files": 4,
+   "sha256": "0a441091f0042e3059208d99d0585794a0971e2c0278b46487957875e5ff8ce0"
+  },
+  "http/www.xbrl.org/2005": {
+   "files": 1,
+   "sha256": "d87a8170ff3598fda68232b4cc85b68cc47bc52b3717fbeeace50147f1cc2d13"
+  },
+  "http/www.xbrl.org/2006": {
+   "files": 1,
+   "sha256": "ecad65a36d19b2e678ec67f28590dbcae4d84f9d565cea13cf823aff5673c961"
+  },
+  "http/www.xbrl.org/2008": {
+   "files": 21,
+   "sha256": "bf4201dd590b1839edac048622250f2a767deb27de06b4a0e3eb0106d89b5ba6"
+  },
+  "http/www.xbrl.org/2010": {
+   "files": 5,
+   "sha256": "d7bb8120c899b9d8c33bb033485e52db2c348269664f8fae433a6631879c639f"
+  },
+  "http/www.xbrl.org/2013": {
+   "files": 1,
+   "sha256": "d8d81b93730cbed0fa95564d93ca72f71a54aa3cd165395afb2e4e2bdfecdde5"
+  },
+  "http/www.xbrl.org/2014": {
+   "files": 1,
+   "sha256": "cacdabbb1fbd9d835aaa03e861a43f6055acd3c005584961b6623b674188bcca"
+  },
+  "http/www.xbrl.org/2016": {
+   "files": 2,
+   "sha256": "b6b5ffe3ce271565b294b2a0f06c985743c32f58e74abfd2a33a8740dd601f7f"
+  },
+  "http/www.xbrl.org/dtr/type": {
+   "files": 2,
+   "sha256": "b98cf7dcc1dc9f15be01e150cc6a0190de1de7c2f5c94f44076e3ea89dc0cc38"
+  },
+  "http/www.xbrl.org/lrr/arcrole": {
+   "files": 2,
+   "sha256": "93d3ce1dd3cb2e01d68b1b8cc814fa96c20843d25a2c408c71ac1308c778605d"
+  },
+  "http/www.xbrl.org/lrr/role": {
+   "files": 3,
+   "sha256": "39513992c5ae4a5776073067c5f30ad6b7e05acec83472c129c8c64f476a27bc"
+  },
+  "http/www.xbrl.org/utr": {
+   "files": 1,
+   "sha256": "7ce8184614926893ecb8090b289b36382462ba1fbf9527412754599159b6c5ed"
+  },
+  "http/xbrl.ifrs.org/taxonomy/2020-03-16": {
+   "files": 43,
+   "sha256": "05e326246c274a5fd145c4c1b8712f46ae1673a41a2c477e8d1685c475a68133"
+  },
+  "http/xbrl.ifrs.org/taxonomy/2021-03-24": {
+   "files": 43,
+   "sha256": "e13efda603edd76725b5098f8e0371ca526fbaeba910d17db922943288e47f8e"
+  },
+  "https/www.esma.europa.eu/taxonomy/2022-03-24": {
+   "files": 80,
+   "sha256": "5ae11ecc64096f52da9138275b43173a527fe4728411230ec9868a9cfa27e31f"
+  },
+  "https/www.esma.europa.eu/taxonomy/2024-03-27": {
+   "files": 79,
+   "sha256": "d5abf1fe18ab76cf047fc07660228ffe536789c71b4fe845b8abf208445106fd"
+  },
+  "https/www.esma.europa.eu/taxonomy/2025-03-27": {
+   "files": 153,
+   "sha256": "b71d9541311023d001e93ef825b2d27056c88d46241f300ee795ee4b9bcc7cdd"
+  },
+  "https/www.esma.europa.eu/taxonomy/ext": {
+   "files": 1,
+   "sha256": "b48a74a24b0ca7f2d4426869a41adf86a8623da314f9d4bc910f9189abd43903"
+  },
+  "https/www.nltaxonomie.nl/bw2-titel9/2024-12-31": {
+   "files": 21,
+   "sha256": "4433bcce95ed215c44677534d87fc4ff3953e36321fca878edfd0e4cf81468e6"
+  },
+  "https/www.nltaxonomie.nl/bw2-titel9/2025-12-31": {
+   "files": 23,
+   "sha256": "49a8e594ec4a2ba737bf19a69e0070ff8c2410bb8125ed59804f7c18cfbb7992"
+  },
+  "https/www.nltaxonomie.nl/bw2-titel9/2026-12-31": {
+   "files": 23,
+   "sha256": "7bdd6c8c4f9ee77cc17a41a2cd09df44b23f42301e2547f0ef88cf85ac51824b"
+  },
+  "https/www.nltaxonomie.nl/ifrs/2024-12-31": {
+   "files": 13,
+   "sha256": "b5f7ca3f66b7806d5db64fe3ca0339baca00adabddb0536d1929242626bd4122"
+  },
+  "https/www.nltaxonomie.nl/ifrs/2026-12-31": {
+   "files": 26,
+   "sha256": "883f0d45a14443d7588b8341bb1f49e0402acfbd851f76beaaeb35fe8d29fb09"
+  },
+  "https/www.nltaxonomie.nl/jenv/2024-03-31": {
+   "files": 11,
+   "sha256": "487faf3960437f2ddaa1942dfdeb3fe1cda9eb07ca2c613ea5381658cb25d8d5"
+  },
+  "https/www.nltaxonomie.nl/kvk/2024-12-31": {
+   "files": 22,
+   "sha256": "c957e98f64cb05756178307e31422d17a8b4325eb8c15dd1292bbd16a1ff3e85"
+  },
+  "https/www.nltaxonomie.nl/kvk/2025-12-31": {
+   "files": 29,
+   "sha256": "ed2826e4931bd8a766a4421b3938e4f1edaa4afadd0b5e1fc124c40e46a8bece"
+  },
+  "https/www.nltaxonomie.nl/kvk/2026-12-31": {
+   "files": 40,
+   "sha256": "ab40c8b18c7e55dfd0bd5656dbd558a327744210c6c4d73ce3328a6d660424c3"
+  },
+  "https/www.nltaxonomie.nl/ncgc/2024-12-31": {
+   "files": 21,
+   "sha256": "84de24c964a25cb85e507e29d79d6f3270f31210f4a3785a88b93e69f69dac9f"
+  },
+  "https/www.nltaxonomie.nl/ncgc/2025-12-31": {
+   "files": 21,
+   "sha256": "f2bad71dd8908b768fd626bc02d2fe515f92e1492d7267db3da9105b1366dfb0"
+  },
+  "https/www.nltaxonomie.nl/ncgc/2026-12-31": {
+   "files": 21,
+   "sha256": "8aeaec26dcd2bafaabf260e8ce235ed3d44f7bc341b53abf8ce339b6f7a099b3"
+  },
+  "https/www.nltaxonomie.nl/rj/2024-03-31": {
+   "files": 15,
+   "sha256": "e31a065eeec0762bf000c461339ecf7b441f71df512fcebfe57f5b55d35a9dba"
+  },
+  "https/www.nltaxonomie.nl/rj/2024-12-31": {
+   "files": 21,
+   "sha256": "cc842d3bb61e8a41ee7e2513150572d7a735c316799f28bfc03b7096d65953c6"
+  },
+  "https/www.nltaxonomie.nl/rj/2025-12-31": {
+   "files": 21,
+   "sha256": "c5dd5fcb94abf6d01af9888dd8813a93d7d5dba5648254f07a5bd65f895d1567"
+  },
+  "https/www.nltaxonomie.nl/rj/2026-12-31": {
+   "files": 21,
+   "sha256": "7756db6a49a99ec76c4f38a7693a26622d8b6b5bf45abdbfda89e2db078820e1"
+  },
+  "https/www.nltaxonomie.nl/wnt/2024-12-31": {
+   "files": 31,
+   "sha256": "4de34687ff7635fc17f4e6b1e8a749a91be6f88299d7ad058bd2795323fe6252"
+  },
+  "https/www.nltaxonomie.nl/wnt/2025-12-31": {
+   "files": 31,
+   "sha256": "09f4f5b4805d8c6c572635d34b58e888a8eaad44134ef5f8a065eed9faa17fcc"
+  },
+  "https/www.nltaxonomie.nl/wnt/2026-12-31": {
+   "files": 31,
+   "sha256": "d875a52643bf3b70ca233b31994fac988ee5c6c62406dee02cb44b4c1240ad88"
+  },
+  "https/www.nltaxonomie.nl/ww/2025-12-31": {
+   "files": 16,
+   "sha256": "081c9de531554d2919e604d363c203d6293c9fa5940b08f5e9a861d7b62b5b52"
+  },
+  "https/www.nltaxonomie.nl/ww/2026-12-31": {
+   "files": 16,
+   "sha256": "e66d6d59021806bc375aa011fe3993f57b51a0848d059dbb5562f76b47f13d41"
+  },
+  "https/www.xbrl.org/2020": {
+   "files": 1,
+   "sha256": "20dd3d0ba1a786b1f81937959c021786fedef647ceeeaa10e39168ebee9dba8f"
+  },
+  "https/www.xbrl.org/2023": {
+   "files": 1,
+   "sha256": "afc01f934f8f18e77bd9956becfca2d9994a7dafb34fc318fa78cdd22a25fe45"
+  },
+  "https/www.xbrl.org/dtr/type": {
+   "files": 3,
+   "sha256": "977d8738f6e9a2fb044f171045ba41c5c802821efaa34701a96c9d9692596d1e"
+  },
+  "https/www.xbrl.org/lrr/arcrole": {
+   "files": 1,
+   "sha256": "63b7caaca5d40f2654b39c6835a1415f0b7e76b5717542de40b922a785e3ef49"
+  },
+  "https/www.xbrl.org/lrr/role": {
+   "files": 2,
+   "sha256": "ffdfbaf810da38caa43bdf66a2f2b3c3875188435c44fe783defd29e1b240296"
+  },
+  "https/www.xbrl.org/taxonomy/int": {
+   "files": 7,
+   "sha256": "47fc473b9996b6c0b0faf8f75257471e618ac9c830ed2373963cd0907bb963d0"
+  },
+  "https/www.xbrl.org/utr": {
+   "files": 1,
+   "sha256": "c65e0b60201f5756afb9188da249e68148d2e8fc1ccd2a80d593d3b30ee2fae9"
+  },
+  "https/xbrl.ifrs.org/taxonomy/2021-03-24": {
+   "files": 311,
+   "sha256": "bdcce0cf2624d763bb147789f73ac28823c5f22b7f73f989fea716df8c7e6e4f"
+  },
+  "https/xbrl.ifrs.org/taxonomy/2022-03-24": {
+   "files": 312,
+   "sha256": "ed951599c6a8fd590b2c16796839de78e6f6bac8f02a047044ad1bebc5638ee0"
+  },
+  "https/xbrl.ifrs.org/taxonomy/2024-03-27": {
+   "files": 307,
+   "sha256": "1718a9e2f32bd51162230ebdfd0caaa9489f4cf50d1a60fbf4b2b35080a9d615"
+  },
+  "https/xbrl.ifrs.org/taxonomy/2025-03-27": {
+   "files": 438,
+   "sha256": "216d75b4adc6e3789a18cf302725ecaa1239b370806d31b88c4b493e2ae72e63"
+  },
+  "https/xbrl.org/2020": {
+   "files": 1,
+   "sha256": "840da56c7f0488eaba6aa62a0a5916245866657689577141ccf3aecc1ff6b6aa"
+  }
+ }
+}
